@@ -39,12 +39,13 @@ class TestResult:
 class OriginFinder:
     """Main class for finding origin servers"""
     
-    def __init__(self, domain: str, timeout: int = 5, threads: int = 10, filter_cdn: bool = True, proxy: str = None):
+    def __init__(self, domain: str, timeout: int = 5, threads: int = 10, filter_cdn: bool = True, proxy: str = None, delay: float = 0):
         self.domain = domain
         self.timeout = timeout
         self.threads = threads
         self.filter_cdn = filter_cdn
         self.proxy = proxy
+        self.delay = delay
         self.baseline_size = None
         self.session = requests.Session()
         self.session.verify = False
@@ -189,7 +190,7 @@ class OriginFinder:
                     if abs(baseline_size - response_size) > 100:  # Significant difference
                         verdict = "DIFFERENT"
                     else:
-                        verdict = "xxxxxxxxxx"  # Same/similar response
+                        verdict = "SIMILAR"  # Same/similar response
             
             result = TestResult(
                 ip=ip,
@@ -200,8 +201,12 @@ class OriginFinder:
                 verdict=verdict,
                 response_time=response_time
             )
-            
+
             results.append(result)
+
+            # Rate limiting delay
+            if self.delay > 0:
+                time.sleep(self.delay)
             
         return results
     
@@ -414,7 +419,14 @@ Examples:
         '--proxy',
         help='Proxy URL (e.g., http://127.0.0.1:8080 for Burp Suite)'
     )
-    
+
+    parser.add_argument(
+        '--delay',
+        type=float,
+        default=0,
+        help='Delay between requests in seconds (default: 0, e.g., 0.5 for 500ms)'
+    )
+
     args = parser.parse_args()
     
     # Collect IPs from various sources
@@ -438,13 +450,15 @@ Examples:
     print(f"[*] Testing {len(ip_list)} IP(s)")
     print(f"[*] Timeout: {args.timeout}s | Threads: {args.threads}")
     print(f"[*] CDN Filtering: {'Disabled' if args.no_filter else 'Enabled'}")
+    if args.delay > 0:
+        print(f"[*] Rate limiting: {args.delay}s delay between requests")
     if args.proxy:
         print(f"[*] Proxy: {args.proxy}")
     if args.csv:
         print(f"[*] CSV output: {args.csv}")
-    
-    finder = OriginFinder(args.domain, timeout=args.timeout, threads=args.threads, 
-                         filter_cdn=not args.no_filter, proxy=args.proxy)
+
+    finder = OriginFinder(args.domain, timeout=args.timeout, threads=args.threads,
+                         filter_cdn=not args.no_filter, proxy=args.proxy, delay=args.delay)
     finder.scan_ips(ip_list, csv_output=args.csv)
     
     print("\n[*] Scan complete")
